@@ -1,0 +1,50 @@
+{
+  "name": "simplynoted",
+  "version": "0.1.0",
+  "description": "Send real handwritten cards, run mailings and track delivery with Simply Noted.",
+  "author": {
+    "name": "Simply Noted",
+    "email": "support@simplynoted.com"
+  },
+  "homepage": "https://simplynoted.com",
+  "license": "MIT",
+  "keywords": [
+    "handwritten-cards",
+    "direct-mail",
+    "simply-noted",
+    "mcp"
+  ],
+  "userConfig": {
+    "api_key": {
+      "type": "string",
+      "title": "Simply Noted API key",
+      "description": "Your Simply Noted API key.",
+      "required": true,
+      "sensitive": true
+    },
+    "user_id": {
+      "type": "string",
+      "title": "Simply Noted user ID",
+      "description": "Your Simply Noted user ID. Requests are scoped to this user.",
+      "required": true
+    }
+  },
+  "mcpServers": {
+    "simplynoted": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/dist/server.js"
+      ],
+      "env": {
+        "SIMPLYNOTED_API_KEY": "${user_config.api_key}",
+        "SIMPLYNOTED_USER_ID": "${user_config.user_id}"
+      }
+    }
+  },
+  "network": {
+    "hosts": [
+      "live.simplynoted.com"
+    ]
+  },
+  "repository": "https://github.com/rickelmore44/simplynoted-mcp"
+}

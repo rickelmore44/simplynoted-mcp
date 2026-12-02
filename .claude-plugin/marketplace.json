@@ -1,0 +1,15 @@
+{
+  "name": "simplynoted",
+  "description": "Simply Noted plugins for Claude Code: send real handwritten cards from Claude.",
+  "owner": {
+    "name": "Simply Noted",
+    "email": "support@simplynoted.com"
+  },
+  "plugins": [
+    {
+      "name": "simplynoted",
+      "source": "./",
+      "description": "Send real handwritten cards, run mailings and track delivery with Simply Noted."
+    }
+  ]
+}

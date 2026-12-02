@@ -1,0 +1,52 @@
+{
+  "name": "simplynoted-mcp",
+  "version": "0.1.0",
+  "description": "MCP server and Claude Code plugin for Simply Noted: send real handwritten cards, run mailings and track delivery from Claude.",
+  "type": "module",
+  "bin": {
+    "simplynoted-mcp": "dist/server.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE.md"
+  ],
+  "scripts": {
+    "build": "esbuild src/cli.js --bundle --platform=node --format=esm --target=node18 --outfile=dist/server.js --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\"",
+    "test": "npm run build && node test/run.mjs",
+    "prepublishOnly": "npm test"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "claude",
+    "claude-code",
+    "simply-noted",
+    "handwritten-cards",
+    "direct-mail"
+  ],
+  "author": {
+    "name": "Simply Noted",
+    "email": "support@simplynoted.com"
+  },
+  "license": "MIT",
+  "homepage": "https://simplynoted.com",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rickelmore44/simplynoted-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/rickelmore44/simplynoted-mcp/issues"
+  },
+  "mcpName": "io.github.rickelmore44/simplynoted-mcp"
+}
