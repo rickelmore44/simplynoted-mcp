@@ -101,6 +101,13 @@ export function createApp({ publicUrl, store, apiBaseUrl, supportEmail = 'suppor
 			res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'This connection was removed. Connect Simply Noted again.' }, id: null });
 			return;
 		}
+		// Rejected requests are logged with their shape only (never bodies or tokens), to diagnose client quirks.
+		res.on('finish', () => {
+			if (res.statusCode < 400) return;
+			const body = req.body;
+			const methods = Array.isArray(body) ? body.map((m) => m?.method) : [body?.method];
+			console.warn(`mcp ${res.statusCode}: version=${req.headers['mcp-protocol-version'] ?? '-'} session=${req.headers['mcp-session-id'] ? 'yes' : 'no'} accept=${req.headers.accept ?? '-'} methods=${methods.join(',')} keys=${body && !Array.isArray(body) ? Object.keys(body).join(',') : '-'}`);
+		});
 		const server = buildServer(apiFor(credentials), { icons });
 		const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
 		res.on('close', () => {
