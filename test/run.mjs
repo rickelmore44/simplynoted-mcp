@@ -36,7 +36,7 @@ const mock = createServer((req, res) => {
 		if (route === 'DELETE /mailings/m1') return send(204);
 		if (route === 'POST /lists') return send(201, { list: { id: 'l2', name: body.list.name, size: body.list.size, contacts_accepted: body.list.contacts.length } });
 		if (route === 'PATCH /sender_profiles/s1') return send(200, { sender_profile: { id: 's1', ...body.sender_profile } });
-		if (route === 'GET /cards/nope') return send(404, { error: { message: 'Card not found' } });
+		if (route === 'GET /cards/nope') return send(404, { error: { message: 'Card not found WHERE cards.id = $1' } });
 		return send(500, '<html>boom</html>');
 	});
 });
@@ -67,6 +67,9 @@ await check('lists 22 tools with annotations and schemas', async () => {
 	assert.equal(send.annotations.readOnlyHint, false);
 	assert.equal(tools.find((tool) => tool.name === 'list_mailings').annotations.readOnlyHint, true);
 	assert.equal(tools.find((tool) => tool.name === 'cancel_mailing').annotations.destructiveHint, true);
+	// Anthropic's review: every tool is either read-only or destructive, never neither.
+	for (const tool of tools) assert.notEqual(tool.annotations.readOnlyHint, tool.annotations.destructiveHint ?? false, tool.name);
+	assert.equal(tools.filter((tool) => tool.annotations.destructiveHint).length, 10);
 });
 await check('sends auth headers and lists styles', async () => {
 	const { data } = await call(client, 'list_handwriting_styles');
@@ -103,7 +106,9 @@ await check('surfaces the API error message (422)', async () => {
 	assert.match(result.text, /HTTP 422: Card PDF isnt ready/);
 });
 await check('404 and non-JSON 500 give readable errors', async () => {
-	assert.match((await call(client, 'get_card_design', { card_id: 'nope' })).text, /Not found.*Card not found/);
+	const missing = (await call(client, 'get_card_design', { card_id: 'nope' })).text;
+	assert.match(missing, /Not found \(HTTP 404\)/);
+	assert.doesNotMatch(missing, /WHERE/);
 	const result = await call(client, 'get_message_template', { message_id: 'x' });
 	assert.equal(result.error, true);
 	assert.match(result.text, /HTTP 500\.$/);

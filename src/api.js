@@ -36,7 +36,8 @@ function errorMessage(status, payload, raw) {
 	else if (raw && raw.length < 300 && !raw.trim().startsWith('<')) said = raw.trim();
 
 	if (status === 401 || status === 403) return `Simply Noted rejected the API key or user ID (HTTP ${status}).${said ? ` It said: ${said}` : ''}`;
-	if (status === 404) return `Not found (HTTP 404). Check the ID.${said ? ` Simply Noted said: ${said}` : ''}`;
+	// The API's own 404 text exposes a database query, so it is never passed on.
+	if (status === 404) return 'Not found (HTTP 404). Check the ID and that this Simply Noted account has access to it.';
 	return `Simply Noted returned HTTP ${status}${said ? `: ${said}` : '.'}`;
 }
 

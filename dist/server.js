@@ -36685,7 +36685,7 @@ function errorMessage(status, payload, raw) {
   } else if (typeof payload?.message === "string") said = payload.message;
   else if (raw && raw.length < 300 && !raw.trim().startsWith("<")) said = raw.trim();
   if (status === 401 || status === 403) return `Simply Noted rejected the API key or user ID (HTTP ${status}).${said ? ` It said: ${said}` : ""}`;
-  if (status === 404) return `Not found (HTTP 404). Check the ID.${said ? ` Simply Noted said: ${said}` : ""}`;
+  if (status === 404) return "Not found (HTTP 404). Check the ID and that this Simply Noted account has access to it.";
   return `Simply Noted returned HTTP ${status}${said ? `: ${said}` : "."}`;
 }
 function createClient(env = process.env, fetchImpl = fetch) {
@@ -36782,8 +36782,7 @@ var take = (items, max = 50) => {
   return { count: list.length, returned: Math.min(list.length, max), items: list.slice(0, max) };
 };
 var READ = { readOnlyHint: true, openWorldHint: true };
-var WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
-var DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
+var WRITE = { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
 var assetsTool = (name, title, key, what) => ({
   name,
   title,
@@ -36894,7 +36893,7 @@ var tools = [
     name: "cancel_mailing",
     title: "Cancel a mailing",
     description: "Cancel a mailing that has not gone to production yet. This cannot be undone; confirm with the user first.",
-    annotations: DESTRUCTIVE,
+    annotations: WRITE,
     input: { mailing_id: id("Mailing") },
     run: async (api, args) => {
       await api.delete(`/mailings/${encodeURIComponent(args.mailing_id)}`);
@@ -37020,7 +37019,7 @@ var tools = [
   {
     name: "update_sender_profile",
     title: "Update a sender profile",
-    description: "Update fields of a sender profile. Only the fields you pass are changed.",
+    description: "Update fields of a sender profile. Only the fields you pass are changed. If Simply Noted rejects a partial update with HTTP 422, read the profile with get_sender_profile and resend every field.",
     annotations: WRITE,
     input: { sender_profile_id: id("Sender profile"), ...senderFields(false) },
     run: async (api, { sender_profile_id, ...fields }) => {
@@ -37034,7 +37033,7 @@ var tools = [
     name: "delete_sender_profile",
     title: "Delete a sender profile",
     description: "Permanently delete a sender profile. This cannot be undone; confirm with the user first.",
-    annotations: DESTRUCTIVE,
+    annotations: WRITE,
     input: { sender_profile_id: id("Sender profile") },
     run: async (api, args) => {
       await api.delete(`/sender_profiles/${encodeURIComponent(args.sender_profile_id)}`);
@@ -37044,7 +37043,7 @@ var tools = [
 ];
 
 // src/server.js
-var VERSION = "0.1.0";
+var VERSION = "0.1.1";
 function buildServer(api = createClient()) {
   const server = new McpServer(
     { name: "simplynoted", title: "Simply Noted", version: VERSION },
