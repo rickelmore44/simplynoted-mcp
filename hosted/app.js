@@ -1,5 +1,6 @@
 // The hosted Simply Noted connector: a remote MCP server (Streamable HTTP) behind OAuth 2.1 sign-in.
 import express from 'express';
+import { readFileSync } from 'node:fs';
 import { rateLimit } from 'express-rate-limit';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { getOAuthProtectedResourceMetadataUrl, mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
@@ -16,6 +17,8 @@ import { connectPage, homePage, messagePage, privacyPage } from './pages.js';
  * @param {string} [config.apiBaseUrl]   Simply Noted API base URL (tests point this at a mock)
  * @param {string} [config.supportEmail]
  */
+const ICON = readFileSync(new URL('./icon.png', import.meta.url));
+
 export function createApp({ publicUrl, store, apiBaseUrl, supportEmail = 'support@simplynoted.com' }) {
 	const base = new URL(publicUrl);
 	const mcpUrl = new URL('/mcp', base);
@@ -29,10 +32,14 @@ export function createApp({ publicUrl, store, apiBaseUrl, supportEmail = 'suppor
 		res.setHeader('X-Content-Type-Options', 'nosniff');
 		res.setHeader('X-Frame-Options', 'DENY');
 		res.setHeader('Referrer-Policy', 'no-referrer');
-		res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https: http://localhost:* http://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'");
+		res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self' https: http://localhost:* http://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'");
 		if (base.protocol === 'https:') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
 		next();
 	});
+
+	// The logo: browsers and Claude's connector list pick it up from the usual favicon addresses.
+	const icons = [{ src: new URL('/icon.png', base).href, mimeType: 'image/png', sizes: ['256x256'] }];
+	app.get(['/icon.png', '/favicon.ico', '/favicon.png', '/apple-touch-icon.png'], (req, res) => res.type('png').set('Cache-Control', 'public, max-age=86400').send(ICON));
 
 	app.get('/healthz', (req, res) => res.json({ ok: true }));
 	app.get('/', (req, res) => res.type('html').send(homePage({ mcpUrl: mcpUrl.href, supportEmail })));
@@ -94,7 +101,7 @@ export function createApp({ publicUrl, store, apiBaseUrl, supportEmail = 'suppor
 			res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'This connection was removed. Connect Simply Noted again.' }, id: null });
 			return;
 		}
-		const server = buildServer(apiFor(credentials));
+		const server = buildServer(apiFor(credentials), { icons });
 		const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
 		res.on('close', () => {
 			transport.close();

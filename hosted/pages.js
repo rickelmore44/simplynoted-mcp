@@ -7,6 +7,8 @@ const layout = (title, body) => `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>${esc(title)}</title>
 <style>
 :root { --ink:#16233a; --muted:#5b6678; --line:#d9dee7; --bg:#f5f6f9; --card:#fff; --brand:#003b73; --bad:#a4262c; --badbg:#fdecec; }
