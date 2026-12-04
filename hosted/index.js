@@ -2,7 +2,9 @@
 import { createApp } from './app.js';
 import { createStore } from './store.js';
 
-const { PUBLIC_URL, ENCRYPTION_KEY, DATABASE_PATH = './hosted.db', PORT = '3000', SIMPLYNOTED_BASE_URL, SUPPORT_EMAIL } = process.env;
+// On Render, RENDER_EXTERNAL_URL is the service's own address; PUBLIC_URL overrides it once a custom domain is used.
+const PUBLIC_URL = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
+const { ENCRYPTION_KEY, DATABASE_PATH = './hosted.db', PORT = '3000', SIMPLYNOTED_BASE_URL, SUPPORT_EMAIL } = process.env;
 if (!PUBLIC_URL) throw new Error('PUBLIC_URL must be set to the https address this service is reached at.');
 
 const store = createStore({ path: DATABASE_PATH, encryptionKey: ENCRYPTION_KEY });

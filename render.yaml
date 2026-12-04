@@ -21,6 +21,5 @@ services:
         value: /var/data/connector.db
       - key: ENCRYPTION_KEY
         generateValue: true
-      # The https address people reach this service at, with no trailing slash. Set it in the Render dashboard.
-      - key: PUBLIC_URL
-        sync: false
+      # PUBLIC_URL is not set here: the service uses its own Render address until one is added in the dashboard.
+      # Set PUBLIC_URL (https, no trailing slash) when moving to a custom domain; existing connections must then reconnect.

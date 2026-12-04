@@ -111,7 +111,7 @@ PUBLIC_URL=http://localhost:3000 ENCRYPTION_KEY=$(openssl rand -hex 32) npm run 
 
 | Variable | Meaning |
 | --- | --- |
-| `PUBLIC_URL` | The https address the service is reached at, no trailing slash. Required. |
+| `PUBLIC_URL` | The https address the service is reached at, no trailing slash. Required, except on Render where the service's own address is used when it is unset. |
 | `ENCRYPTION_KEY` | At least 32 characters. Changing it makes every stored key unreadable, so everyone must connect again. Required. |
 | `DATABASE_PATH` | SQLite file, default `./hosted.db`. Put it on a persistent disk. |
 | `PORT` | Default `3000`. |
