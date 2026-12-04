@@ -36739,8 +36739,8 @@ function createClient(env = process.env, fetchImpl = fetch) {
 
 // src/tools.js
 var MERGE_TAGS = "Supports merge tags: {{greeting}} (recipient first names), {{sender_first_name}}, and {{custom_1}} to {{custom_4}}.";
-var REAL_MAIL = "This mails REAL physical cards and charges the Simply Noted account. Before calling, show the user the recipient(s), card design, sender and exact message, and get their explicit go-ahead.";
-var id = (what) => external_exports.string().min(1).describe(`${what} ID (a UUID). Get it from the matching list tool; never guess.`);
+var REAL_MAIL = "This mails REAL physical cards and charges the Simply Noted account. It cannot be recalled once the card is in production.";
+var id = (what) => external_exports.string().min(1).describe(`${what} ID (a UUID).`);
 var contact = (addressRequired) => {
   const address = (label) => addressRequired ? external_exports.string().min(1).describe(label) : external_exports.string().optional().describe(label);
   return external_exports.object({
@@ -36766,7 +36766,7 @@ var senderFields = (required2) => {
   return {
     first_name: text("Signer first name"),
     last_name: text("Signer last name"),
-    handwriting_style_id: (required2 ? external_exports.number().int() : external_exports.number().int().optional()).describe("From list_handwriting_styles"),
+    handwriting_style_id: (required2 ? external_exports.number().int() : external_exports.number().int().optional()).describe("Handwriting style ID (a number)"),
     street_1: text("Return address street"),
     street_2: external_exports.string().optional(),
     city: text("Return address city"),
@@ -36786,7 +36786,7 @@ var WRITE = { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
 var assetsTool = (name, title, key, what) => ({
   name,
   title,
-  description: `List the account's ${what}. Use the returned id values in other tools.`,
+  description: `List the account's ${what}, each with its id.`,
   annotations: READ,
   input: { limit },
   run: async (api, args) => take((await api.get("/assets")).assets?.[key], args.limit)
@@ -36810,7 +36810,7 @@ var tools = [
   {
     name: "list_handwriting_styles",
     title: "List handwriting styles",
-    description: "List the handwriting styles available for sender profiles. Also the quickest way to check that the Simply Noted connection works.",
+    description: "List the handwriting styles available for sender profiles, each with its id.",
     annotations: READ,
     input: {},
     run: async (api) => take((await api.get("/handwriting_styles")).handwriting_styles, 500)
@@ -36823,7 +36823,7 @@ var tools = [
   {
     name: "send_card",
     title: "Send a handwritten card",
-    description: `Send one real handwritten card to one recipient. ${REAL_MAIL} Provide either message_body or message_id, not both. If Simply Noted answers that the card PDF is not ready, that card design is still processing: pick another or retry later.`,
+    description: `Send one real handwritten card to one recipient. ${REAL_MAIL} Takes either message_body or message_id, not both. A card design that is still processing is rejected with a "card PDF is not ready" error.`,
     annotations: WRITE,
     input: {
       card_id: id("Card design"),
@@ -36894,7 +36894,7 @@ var tools = [
   {
     name: "cancel_mailing",
     title: "Cancel a mailing",
-    description: "Cancel a mailing that has not gone to production yet. This cannot be undone; confirm with the user first.",
+    description: "Cancel a mailing that has not gone to production yet. This cannot be undone.",
     annotations: WRITE,
     input: { mailing_id: id("Mailing") },
     run: async (api, args) => {
@@ -37021,7 +37021,7 @@ var tools = [
   {
     name: "update_sender_profile",
     title: "Update a sender profile",
-    description: "Update fields of a sender profile. Only the fields you pass are changed. If Simply Noted rejects a partial update with HTTP 422, read the profile with get_sender_profile and resend every field.",
+    description: "Update fields of a sender profile. Only the fields passed are changed. Simply Noted rejects some partial updates with HTTP 422; an update that includes every field of the profile is accepted.",
     annotations: WRITE,
     input: { sender_profile_id: id("Sender profile"), ...senderFields(false) },
     run: async (api, { sender_profile_id, ...fields }) => {
@@ -37034,7 +37034,7 @@ var tools = [
   {
     name: "delete_sender_profile",
     title: "Delete a sender profile",
-    description: "Permanently delete a sender profile. This cannot be undone; confirm with the user first.",
+    description: "Permanently delete a sender profile. This cannot be undone.",
     annotations: WRITE,
     input: { sender_profile_id: id("Sender profile") },
     run: async (api, args) => {
@@ -37045,7 +37045,7 @@ var tools = [
 ];
 
 // src/server.js
-var VERSION = "0.1.2";
+var VERSION = "0.1.3";
 function buildServer(api = createClient(), { icons } = {}) {
   const server = new McpServer(
     { name: "simplynoted", title: "Simply Noted", version: VERSION, ...icons ? { icons } : {} },

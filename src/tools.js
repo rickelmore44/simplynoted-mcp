@@ -4,10 +4,9 @@ import { compact } from './api.js';
 
 const MERGE_TAGS =
 	'Supports merge tags: {{greeting}} (recipient first names), {{sender_first_name}}, and {{custom_1}} to {{custom_4}}.';
-const REAL_MAIL =
-	'This mails REAL physical cards and charges the Simply Noted account. Before calling, show the user the recipient(s), card design, sender and exact message, and get their explicit go-ahead.';
+const REAL_MAIL = 'This mails REAL physical cards and charges the Simply Noted account. It cannot be recalled once the card is in production.';
 
-const id = (what) => z.string().min(1).describe(`${what} ID (a UUID). Get it from the matching list tool; never guess.`);
+const id = (what) => z.string().min(1).describe(`${what} ID (a UUID).`);
 
 const contact = (addressRequired) => {
 	const address = (label) => (addressRequired ? z.string().min(1).describe(label) : z.string().optional().describe(label));
@@ -35,7 +34,7 @@ const senderFields = (required) => {
 	return {
 		first_name: text('Signer first name'),
 		last_name: text('Signer last name'),
-		handwriting_style_id: (required ? z.number().int() : z.number().int().optional()).describe('From list_handwriting_styles'),
+		handwriting_style_id: (required ? z.number().int() : z.number().int().optional()).describe('Handwriting style ID (a number)'),
 		street_1: text('Return address street'),
 		street_2: z.string().optional(),
 		city: text('Return address city'),
@@ -60,7 +59,7 @@ const WRITE = { readOnlyHint: false, destructiveHint: true, openWorldHint: true 
 const assetsTool = (name, title, key, what) => ({
 	name,
 	title,
-	description: `List the account's ${what}. Use the returned id values in other tools.`,
+	description: `List the account's ${what}, each with its id.`,
 	annotations: READ,
 	input: { limit },
 	run: async (api, args) => take((await api.get('/assets')).assets?.[key], args.limit),
@@ -86,7 +85,7 @@ export const tools = [
 	{
 		name: 'list_handwriting_styles',
 		title: 'List handwriting styles',
-		description: 'List the handwriting styles available for sender profiles. Also the quickest way to check that the Simply Noted connection works.',
+		description: 'List the handwriting styles available for sender profiles, each with its id.',
 		annotations: READ,
 		input: {},
 		run: async (api) => take((await api.get('/handwriting_styles')).handwriting_styles, 500),
@@ -100,7 +99,7 @@ export const tools = [
 	{
 		name: 'send_card',
 		title: 'Send a handwritten card',
-		description: `Send one real handwritten card to one recipient. ${REAL_MAIL} Provide either message_body or message_id, not both. If Simply Noted answers that the card PDF is not ready, that card design is still processing: pick another or retry later.`,
+		description: `Send one real handwritten card to one recipient. ${REAL_MAIL} Takes either message_body or message_id, not both. A card design that is still processing is rejected with a "card PDF is not ready" error.`,
 		annotations: WRITE,
 		input: {
 			card_id: id('Card design'),
@@ -172,7 +171,7 @@ export const tools = [
 	{
 		name: 'cancel_mailing',
 		title: 'Cancel a mailing',
-		description: 'Cancel a mailing that has not gone to production yet. This cannot be undone; confirm with the user first.',
+		description: 'Cancel a mailing that has not gone to production yet. This cannot be undone.',
 		annotations: WRITE,
 		input: { mailing_id: id('Mailing') },
 		run: async (api, args) => {
@@ -305,7 +304,7 @@ export const tools = [
 	{
 		name: 'update_sender_profile',
 		title: 'Update a sender profile',
-		description: 'Update fields of a sender profile. Only the fields you pass are changed. If Simply Noted rejects a partial update with HTTP 422, read the profile with get_sender_profile and resend every field.',
+		description: 'Update fields of a sender profile. Only the fields passed are changed. Simply Noted rejects some partial updates with HTTP 422; an update that includes every field of the profile is accepted.',
 		annotations: WRITE,
 		input: { sender_profile_id: id('Sender profile'), ...senderFields(false) },
 		run: async (api, { sender_profile_id, ...fields }) => {
@@ -318,7 +317,7 @@ export const tools = [
 	{
 		name: 'delete_sender_profile',
 		title: 'Delete a sender profile',
-		description: 'Permanently delete a sender profile. This cannot be undone; confirm with the user first.',
+		description: 'Permanently delete a sender profile. This cannot be undone.',
 		annotations: WRITE,
 		input: { sender_profile_id: id('Sender profile') },
 		run: async (api, args) => {

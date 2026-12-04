@@ -3,7 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { createClient } from './api.js';
 import { tools } from './tools.js';
 
-export const VERSION = '0.1.2';
+export const VERSION = '0.1.3';
 
 /** `icons` (optional) is the MCP icon list shown by clients; the hosted connector passes its own logo URL. */
 export function buildServer(api = createClient(), { icons } = {}) {
