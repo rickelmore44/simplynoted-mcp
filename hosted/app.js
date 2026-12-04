@@ -1,0 +1,116 @@
+// The hosted Simply Noted connector: a remote MCP server (Streamable HTTP) behind OAuth 2.1 sign-in.
+import express from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { getOAuthProtectedResourceMetadataUrl, mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
+import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js';
+import { createClient } from '../src/api.js';
+import { buildServer } from '../src/server.js';
+import { createProvider, SCOPE } from './provider.js';
+import { connectPage, homePage, messagePage, privacyPage } from './pages.js';
+
+/**
+ * @param {object} config
+ * @param {string} config.publicUrl  Where this service is reached, e.g. https://mcp.example.com
+ * @param {object} config.store      From createStore()
+ * @param {string} [config.apiBaseUrl]   Simply Noted API base URL (tests point this at a mock)
+ * @param {string} [config.supportEmail]
+ */
+export function createApp({ publicUrl, store, apiBaseUrl, supportEmail = 'support@simplynoted.com' }) {
+	const base = new URL(publicUrl);
+	const mcpUrl = new URL('/mcp', base);
+	const provider = createProvider({ store, resourceUrl: mcpUrl.href });
+	const apiFor = (credentials) => createClient({ SIMPLYNOTED_API_KEY: credentials.apiKey, SIMPLYNOTED_USER_ID: credentials.userId, SIMPLYNOTED_BASE_URL: apiBaseUrl });
+
+	const app = express();
+	app.disable('x-powered-by');
+	app.set('trust proxy', 1); // one proxy (the host's load balancer) in front, so rate limits see the real client address
+	app.use((req, res, next) => {
+		res.setHeader('X-Content-Type-Options', 'nosniff');
+		res.setHeader('X-Frame-Options', 'DENY');
+		res.setHeader('Referrer-Policy', 'no-referrer');
+		res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https: http://localhost:* http://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'");
+		if (base.protocol === 'https:') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+		next();
+	});
+
+	app.get('/healthz', (req, res) => res.json({ ok: true }));
+	app.get('/', (req, res) => res.type('html').send(homePage({ mcpUrl: mcpUrl.href, supportEmail })));
+	app.get('/privacy', (req, res) => res.type('html').send(privacyPage({ supportEmail })));
+
+	// OAuth endpoints: metadata, /register, /authorize, /token, /revoke.
+	app.use(
+		mcpAuthRouter({
+			provider,
+			issuerUrl: base,
+			resourceServerUrl: mcpUrl,
+			resourceName: 'Simply Noted',
+			scopesSupported: [SCOPE],
+			serviceDocumentationUrl: base,
+			clientRegistrationOptions: { clientSecretExpirySeconds: 0 },
+		}),
+	);
+
+	// Step 2 of sign-in: the user submitted their Simply Noted user ID and API key.
+	app.post(
+		'/connect',
+		rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false }),
+		express.urlencoded({ extended: false, limit: '10kb' }),
+		async (req, res) => {
+			res.setHeader('Cache-Control', 'no-store');
+			const pendingId = String(req.body?.request ?? '');
+			const pending = store.getPending(pendingId);
+			if (!pending) {
+				res.status(400).type('html').send(messagePage('This sign-in has expired', 'Go back to Claude and start connecting Simply Noted again.'));
+				return;
+			}
+			const userId = String(req.body?.user_id ?? '').trim();
+			const apiKey = String(req.body?.api_key ?? '').trim();
+			const retry = (error) => res.status(200).type('html').send(connectPage({ pendingId, clientName: pending.clientName, redirectUri: pending.redirectUri, error, userId }));
+			if (!userId || !apiKey) return retry('Enter both your user ID and your API key.');
+
+			try {
+				await apiFor({ apiKey, userId }).get('/handwriting_styles');
+			} catch (error) {
+				const rejected = error?.status === 401 || error?.status === 403;
+				return retry(rejected ? 'Simply Noted did not accept that user ID and API key. Check both and try again.' : 'Simply Noted could not be reached to check your key. Try again in a minute.');
+			}
+
+			store.deletePending(pendingId);
+			const grantId = store.createGrant(pending.clientId, { apiKey, userId });
+			const code = store.createCode(grantId, { clientId: pending.clientId, codeChallenge: pending.codeChallenge, redirectUri: pending.redirectUri, resource: pending.resource });
+			const target = new URL(pending.redirectUri);
+			target.searchParams.set('code', code);
+			if (pending.state !== undefined) target.searchParams.set('state', pending.state);
+			res.redirect(302, target.href);
+		},
+	);
+
+	// The MCP endpoint. Stateless: every request builds a server bound to the caller's own Simply Noted credentials.
+	const bearer = requireBearerAuth({ verifier: provider, resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(mcpUrl) });
+	app.post('/mcp', bearer, express.json({ limit: '1mb' }), async (req, res) => {
+		const credentials = store.credentialsFor(req.auth?.extra?.grantId);
+		if (!credentials) {
+			res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'This connection was removed. Connect Simply Noted again.' }, id: null });
+			return;
+		}
+		const server = buildServer(apiFor(credentials));
+		const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+		res.on('close', () => {
+			transport.close();
+			server.close();
+		});
+		try {
+			await server.connect(transport);
+			await transport.handleRequest(req, res, req.body);
+		} catch (error) {
+			console.error('mcp request failed:', error?.message || error);
+			if (!res.headersSent) res.status(500).json({ jsonrpc: '2.0', error: { code: -32603, message: 'Internal server error' }, id: null });
+		}
+	});
+	// No server-initiated streams or sessions to open or end.
+	app.all('/mcp', (req, res) => res.status(405).set('Allow', 'POST').json({ jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed.' }, id: null }));
+
+	app.use((req, res) => res.status(404).type('html').send(messagePage('Not found', 'There is nothing at this address.')));
+	return app;
+}

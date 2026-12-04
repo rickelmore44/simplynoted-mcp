@@ -1,6 +1,6 @@
 {
   "name": "simplynoted-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "MCP server and Claude Code plugin for Simply Noted: send real handwritten cards, run mailings and track delivery from Claude.",
   "type": "module",
   "bin": {
@@ -13,8 +13,9 @@
   ],
   "scripts": {
     "build": "esbuild src/cli.js --bundle --platform=node --format=esm --target=node18 --outfile=dist/server.js --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\"",
-    "test": "npm run build && node test/run.mjs",
-    "prepublishOnly": "npm test"
+    "test": "npm run build && node test/run.mjs && node --no-warnings test/hosted.mjs",
+    "prepublishOnly": "npm test",
+    "start:hosted": "node --no-warnings hosted/index.js"
   },
   "keywords": [
     "mcp",
@@ -36,7 +37,9 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.7.5"
   },
   "devDependencies": {
     "esbuild": "^0.25.0"

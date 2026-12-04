@@ -88,6 +88,11 @@ await check('send_card wraps the body, drops blanks, generates a name', async ()
 	assert.equal('street_2' in sent.contact, false);
 	assert.equal(sent.message_body, 'Thanks {{greeting}}!');
 });
+await check('send_card never passes a recipient email (it hangs the order endpoint)', async () => {
+	const { error } = await call(client, 'send_card', { card_id: 'c1', sender_profile_id: 's1', message_body: 'Hi', contact: { ...contact, email: 'nathan@example.com' } });
+	assert.equal(error, false);
+	assert.equal('email' in seen.at(-1).body.single_card_mailing.contact, false);
+});
 await check('send_card refuses both or neither message source without calling the API', async () => {
 	const before = seen.length;
 	assert.match((await call(client, 'send_card', { card_id: 'c1', sender_profile_id: 's1', contact })).text, /exactly one/);

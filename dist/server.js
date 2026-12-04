@@ -36830,14 +36830,16 @@ var tools = [
       sender_profile_id: id("Sender profile"),
       message_body: external_exports.string().optional().describe(`The text to handwrite. ${MERGE_TAGS}`),
       message_id: external_exports.string().optional().describe("ID of a saved message template to use instead of message_body"),
-      contact: contact(true).describe("The recipient and their mailing address"),
+      // No email here: Simply Noted's order endpoint hangs for 60 seconds when contact.email is present (seen 2026-12-04).
+      contact: contact(true).omit({ email: true }).describe("The recipient and their mailing address"),
       name: external_exports.string().optional().describe("Internal name for this send; must be unique in the account. Generated if omitted."),
       qr_override_url: external_exports.string().url().optional().describe("Point the QR code on this card at a different https:// URL")
     },
     run: async (api, args) => {
       if (Boolean(args.message_body) === Boolean(args.message_id)) throw new Error("Provide exactly one of message_body or message_id.");
       const name = args.name || `Claude - ${args.contact.first_name} - ${(/* @__PURE__ */ new Date()).toISOString().replace("T", " ").replace("Z", "")}`;
-      return api.post("/single_card_mailings", { single_card_mailing: compact({ ...args, name }) });
+      const { email: _dropped, ...recipient } = args.contact;
+      return api.post("/single_card_mailings", { single_card_mailing: compact({ ...args, contact: recipient, name }) });
     }
   },
   // ---- mailings
@@ -37043,7 +37045,7 @@ var tools = [
 ];
 
 // src/server.js
-var VERSION = "0.1.1";
+var VERSION = "0.1.2";
 function buildServer(api = createClient()) {
   const server = new McpServer(
     { name: "simplynoted", title: "Simply Noted", version: VERSION },

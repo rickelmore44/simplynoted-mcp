@@ -1,0 +1,100 @@
+// The few HTML pages the hosted connector serves. No scripts, no external assets.
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+const layout = (title, body) => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${esc(title)}</title>
+<style>
+:root { --ink:#16233a; --muted:#5b6678; --line:#d9dee7; --bg:#f5f6f9; --card:#fff; --brand:#003b73; --bad:#a4262c; --badbg:#fdecec; }
+@media (prefers-color-scheme: dark) { :root { --ink:#e8ecf3; --muted:#a3adbd; --line:#34405a; --bg:#0f1624; --card:#182235; --brand:#8fbef0; --bad:#ffb3b3; --badbg:#3a1c1f; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:30rem; margin:0 auto; padding:2.5rem 1rem; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:1.5rem; }
+h1 { font-size:1.35rem; margin:0 0 .5rem; }
+h2 { font-size:1.05rem; margin:1.5rem 0 .25rem; }
+p, li { color:var(--muted); } p { margin:.5rem 0; }
+label { display:block; font-weight:600; margin:1rem 0 .25rem; }
+input { width:100%; padding:.6rem .7rem; font:inherit; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:8px; }
+button { margin-top:1.25rem; width:100%; padding:.7rem; font:inherit; font-weight:600; color:#fff; background:#003b73; border:0; border-radius:8px; cursor:pointer; }
+.error { color:var(--bad); background:var(--badbg); border-radius:8px; padding:.6rem .7rem; margin-top:1rem; }
+a { color:var(--brand); } code { font-size:.9em; word-break:break-all; }
+.fine { font-size:.85rem; margin-top:1rem; }
+</style>
+</head>
+<body><main><div class="card">${body}</div></main></body>
+</html>`;
+
+/** Sign-in page shown by /authorize. `error` re-shows the form after a failed attempt; the key is never echoed back. */
+export function connectPage({ pendingId, clientName, redirectUri, error, userId }) {
+	let host = '';
+	try {
+		host = new URL(redirectUri).host;
+	} catch {
+		/* shown without a host */
+	}
+	const app = clientName ? esc(clientName) : 'An app';
+	return layout(
+		'Connect Simply Noted',
+		`<h1>Connect your Simply Noted account</h1>
+<p><strong>${app}</strong>${host ? ` (${esc(host)})` : ''} is asking to use your Simply Noted account. It will be able to read your account, create and change records, and <strong>send real handwritten cards that are charged to your account</strong>.</p>
+${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
+<form method="post" action="/connect" autocomplete="off">
+<input type="hidden" name="request" value="${esc(pendingId)}">
+<label for="user_id">Simply Noted user ID</label>
+<input id="user_id" name="user_id" required value="${esc(userId)}" autocapitalize="off" spellcheck="false">
+<label for="api_key">Simply Noted API key</label>
+<input id="api_key" name="api_key" type="password" required autocapitalize="off" spellcheck="false">
+<button type="submit">Connect</button>
+</form>
+<p class="fine">Both values are in your Simply Noted account. Your key is checked with Simply Noted, stored encrypted, and never shown to the app. Only continue if you started this from an app you trust. <a href="/privacy">Privacy</a></p>`,
+	);
+}
+
+export const messagePage = (title, message) => layout(title, `<h1>${esc(title)}</h1><p>${esc(message)}</p>`);
+
+export function homePage({ mcpUrl, supportEmail }) {
+	return layout(
+		'Simply Noted connector for Claude',
+		`<h1>Simply Noted connector for Claude</h1>
+<p>Send real handwritten cards, run mailings and track delivery from Claude.</p>
+<h2>Connect</h2>
+<p>In Claude, add a custom connector with this URL, then sign in with your Simply Noted user ID and API key:</p>
+<p><code>${esc(mcpUrl)}</code></p>
+<h2>Try asking</h2>
+<ul>
+<li>"Which card designs and sender profiles do I have in Simply Noted?"</li>
+<li>"Send a thank-you card to Jane Doe at 123 Main St, Tempe AZ 85281."</li>
+<li>"Has my last mailing been delivered?"</li>
+</ul>
+<p>Claude shows you the recipient, card and message and asks before anything is mailed.</p>
+<h2>Help</h2>
+<p>Email <a href="mailto:${esc(supportEmail)}">${esc(supportEmail)}</a>. <a href="/privacy">Privacy</a> · <a href="https://simplynoted.com">simplynoted.com</a></p>`,
+	);
+}
+
+export function privacyPage({ supportEmail }) {
+	return layout(
+		'Privacy: Simply Noted connector for Claude',
+		`<h1>Privacy: Simply Noted connector for Claude</h1>
+<p>This page covers the connector only. Your Simply Noted account itself is covered by the privacy policy at <a href="https://simplynoted.com">simplynoted.com</a>.</p>
+<h2>What we store</h2>
+<ul>
+<li>Your Simply Noted API key and user ID, encrypted, so the connector can act on your account.</li>
+<li>Sign-in tokens for the app you connected, stored only as one-way hashes.</li>
+</ul>
+<h2>What we do not store</h2>
+<ul>
+<li>The content of your requests or of Simply Noted's answers: recipients, addresses, messages and mailings pass through to Simply Noted and are not saved here.</li>
+<li>Your conversations with Claude. We never receive them.</li>
+</ul>
+<h2>Who receives your data</h2>
+<p>Requests go to the Simply Noted API and nowhere else. We do not sell or share connector data and do not use it for advertising.</p>
+<h2>Removing your data</h2>
+<p>Disconnect the connector in Claude and your stored key and tokens are deleted. Connections that are not used for 90 days are deleted automatically. You can also email <a href="mailto:${esc(supportEmail)}">${esc(supportEmail)}</a>.</p>`,
+	);
+}

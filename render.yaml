@@ -1,0 +1,26 @@
+# Render Blueprint for the hosted connector (hosted/): one always-on web service with a small disk for its SQLite database.
+# The Claude Code plugin and the npm package do not use this file.
+services:
+  - type: web
+    name: simplynoted-mcp
+    runtime: node
+    plan: starter
+    region: oregon
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run start:hosted
+    healthCheckPath: /healthz
+    numInstances: 1
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 22.19.0
+      - key: DATABASE_PATH
+        value: /var/data/connector.db
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      # The https address people reach this service at, with no trailing slash. Set it in the Render dashboard.
+      - key: PUBLIC_URL
+        sync: false

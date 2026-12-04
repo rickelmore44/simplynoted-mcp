@@ -93,3 +93,30 @@ claude --plugin-dir .
 ## License
 
 MIT
+
+## Hosted connector (for claude.ai)
+
+`hosted/` is the same 22 tools served as a remote MCP server, so people can add Simply Noted in claude.ai without installing anything. The Claude Code plugin and the npm package do not use it.
+
+- **Sign-in:** OAuth 2.1 with PKCE and dynamic client registration. Simply Noted has no OAuth of its own, so the sign-in page asks for the user's Simply Noted user ID and API key once, checks them with Simply Noted, and stores them encrypted (AES-256-GCM). Claude only ever holds an opaque token.
+- **Transport:** Streamable HTTP at `/mcp`, stateless.
+- **Storage:** one SQLite file (`node:sqlite`, so Node 22 or newer). Tokens and codes are stored as hashes. Disconnecting in Claude deletes the stored key.
+- **Pages:** `/` (how to connect, example prompts), `/privacy`, `/healthz`.
+
+Run it locally:
+
+```bash
+PUBLIC_URL=http://localhost:3000 ENCRYPTION_KEY=$(openssl rand -hex 32) npm run start:hosted
+```
+
+| Variable | Meaning |
+| --- | --- |
+| `PUBLIC_URL` | The https address the service is reached at, no trailing slash. Required. |
+| `ENCRYPTION_KEY` | At least 32 characters. Changing it makes every stored key unreadable, so everyone must connect again. Required. |
+| `DATABASE_PATH` | SQLite file, default `./hosted.db`. Put it on a persistent disk. |
+| `PORT` | Default `3000`. |
+| `SUPPORT_EMAIL` | Shown on the pages, default `support@simplynoted.com`. |
+
+`render.yaml` deploys it on Render. `node test/hosted.mjs` runs the sign-in and tool-call checks against a mock Simply Noted API (also part of `npm test`).
+
+Not yet verified: a real connection from claude.ai, and a run against the live Simply Noted API.
