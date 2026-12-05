@@ -8,7 +8,7 @@ import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middlew
 import { createClient } from '../src/api.js';
 import { buildServer } from '../src/server.js';
 import { createProvider, SCOPE } from './provider.js';
-import { connectPage, homePage, messagePage, privacyPage } from './pages.js';
+import { connectPage, homePage, messagePage, privacyPage, setupPage } from './pages.js';
 
 /**
  * @param {object} config
@@ -123,6 +123,11 @@ export function createApp({ publicUrl, store, apiBaseUrl, supportEmail = 'suppor
 		}
 	});
 	// No server-initiated streams or sessions to open or end.
+	// A person who opens the connector address in a browser gets setup steps; MCP clients (which never ask for HTML) still get 405.
+	app.get('/mcp', (req, res, next) => {
+		if (req.accepts(['json', 'text/event-stream', 'html']) !== 'html') return next();
+		res.type('html').set('Cache-Control', 'no-store').send(setupPage({ mcpUrl: mcpUrl.href, supportEmail }));
+	});
 	app.all('/mcp', (req, res) => res.status(405).set('Allow', 'POST').json({ jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed.' }, id: null }));
 
 	app.use((req, res) => res.status(404).type('html').send(messagePage('Not found', 'There is nothing at this address.')));

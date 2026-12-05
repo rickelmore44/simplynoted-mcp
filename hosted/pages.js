@@ -79,6 +79,21 @@ export function homePage({ mcpUrl, supportEmail }) {
 	);
 }
 
+export function setupPage({ mcpUrl, supportEmail }) {
+	return layout(
+		'Add Simply Noted to Claude',
+		`<h1>Add Simply Noted to Claude</h1>
+<p>This address is read by Claude, not by a web browser. To use it, paste it into Claude:</p>
+<ol>
+<li>In Claude, open Settings, then Connectors.</li>
+<li>Choose "Add custom connector".</li>
+<li>Paste this address and choose Add:<br><code>${esc(mcpUrl)}</code></li>
+<li>Choose Connect, then sign in with your Simply Noted user ID and API key.</li>
+</ol>
+<p>Need help? Email <a href="mailto:${esc(supportEmail)}">${esc(supportEmail)}</a>. <a href="/">About this connector</a></p>`,
+	);
+}
+
 export function privacyPage({ supportEmail }) {
 	return layout(
 		'Privacy: Simply Noted connector for Claude',

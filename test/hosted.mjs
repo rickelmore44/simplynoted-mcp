@@ -112,6 +112,10 @@ await check('MCP client lists 22 tools and calls Simply Noted with the stored cr
 });
 await check('GET on the MCP endpoint is not allowed', async () => {
 	assert.equal((await fetch(`${base}/mcp`, { headers: { authorization: `Bearer ${tokens.access_token}` } })).status, 405);
+	assert.equal((await fetch(`${base}/mcp`, { headers: { accept: 'text/event-stream' } })).status, 405);
+	const browser = await fetch(`${base}/mcp`, { headers: { accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' } });
+	assert.equal(browser.status, 200);
+	assert.match(await browser.text(), /Add custom connector/);
 });
 await check('refresh rotates the tokens; a refresh token is not an access token', async () => {
 	const refresh = (token) => form('/token', { grant_type: 'refresh_token', client_id: client.client_id, refresh_token: token });
