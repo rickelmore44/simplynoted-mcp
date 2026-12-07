@@ -93,6 +93,13 @@ await check('send_card never passes a recipient email (it hangs the order endpoi
 	assert.equal(error, false);
 	assert.equal('email' in seen.at(-1).body.single_card_mailing.contact, false);
 });
+await check('no recipient input accepts an email address or phone number', async () => {
+	const { tools: listed } = await client.listTools();
+	for (const name of ['send_card', 'create_recipient_list']) {
+		const text = JSON.stringify(listed.find((tool) => tool.name === name).inputSchema);
+		assert.equal(/"email"|"phone"/.test(text), false, name);
+	}
+});
 await check('send_card refuses both or neither message source without calling the API', async () => {
 	const before = seen.length;
 	assert.match((await call(client, 'send_card', { card_id: 'c1', sender_profile_id: 's1', contact })).text, /exactly one/);

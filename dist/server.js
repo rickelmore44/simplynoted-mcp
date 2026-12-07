@@ -36751,8 +36751,7 @@ var contact = (addressRequired) => {
     city: address("City"),
     state: address("Two-letter US state code, e.g. AZ"),
     zipcode: address("ZIP code"),
-    email: external_exports.string().optional(),
-    phone: external_exports.string().optional(),
+    // Postal fields only: no email or phone. Cards go by mail, and the order endpoint hangs when contact.email is present.
     second_first_name: external_exports.string().optional().describe("Second recipient in the household, e.g. a spouse; included in {{greeting}}"),
     second_last_name: external_exports.string().optional(),
     custom_1: external_exports.string().optional().describe("Value for the {{custom_1}} merge tag"),
@@ -36830,16 +36829,14 @@ var tools = [
       sender_profile_id: id("Sender profile"),
       message_body: external_exports.string().optional().describe(`The text to handwrite. ${MERGE_TAGS}`),
       message_id: external_exports.string().optional().describe("ID of a saved message template to use instead of message_body"),
-      // No email here: Simply Noted's order endpoint hangs for 60 seconds when contact.email is present (seen 2026-12-04).
-      contact: contact(true).omit({ email: true }).describe("The recipient and their mailing address"),
+      contact: contact(true).describe("The recipient and their mailing address"),
       name: external_exports.string().optional().describe("Internal name for this send; must be unique in the account. Generated if omitted."),
       qr_override_url: external_exports.string().url().optional().describe("Point the QR code on this card at a different https:// URL")
     },
     run: async (api, args) => {
       if (Boolean(args.message_body) === Boolean(args.message_id)) throw new Error("Provide exactly one of message_body or message_id.");
       const name = args.name || `Claude - ${args.contact.first_name} - ${(/* @__PURE__ */ new Date()).toISOString().replace("T", " ").replace("Z", "")}`;
-      const { email: _dropped, ...recipient } = args.contact;
-      return api.post("/single_card_mailings", { single_card_mailing: compact({ ...args, contact: recipient, name }) });
+      return api.post("/single_card_mailings", { single_card_mailing: compact({ ...args, name }) });
     }
   },
   // ---- mailings
@@ -37045,7 +37042,7 @@ var tools = [
 ];
 
 // src/server.js
-var VERSION = "0.1.3";
+var VERSION = "0.1.4";
 function buildServer(api = createClient(), { icons } = {}) {
   const server = new McpServer(
     { name: "simplynoted", title: "Simply Noted", version: VERSION, ...icons ? { icons } : {} },
