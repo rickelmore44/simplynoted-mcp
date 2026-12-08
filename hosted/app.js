@@ -3,7 +3,8 @@ import express from 'express';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { rateLimit } from 'express-rate-limit';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import { toNodeHandler } from '@modelcontextprotocol/node';
 import { getOAuthProtectedResourceMetadataUrl, mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js';
 import { createClient } from '../src/api.js';
@@ -115,10 +116,19 @@ export function createApp({ publicUrl, store, apiBaseUrl, supportEmail = 'suppor
 	}
 
 	// The MCP endpoint. Stateless: every request builds a server bound to the caller's own Simply Noted credentials.
+	// The handler speaks both protocol generations: 2026-07-28 (server/discover, no handshake) and the older initialize handshake.
 	const bearer = requireBearerAuth({ verifier: provider, resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(mcpUrl) });
+	const handler = createMcpHandler(
+		({ authInfo }) => {
+			const credentials = store.credentialsFor(authInfo?.extra?.grantId);
+			if (!credentials) throw new Error('No stored credentials for this request.');
+			return buildServer(apiFor(credentials), { icons, ServerClass: McpServer });
+		},
+		{ onerror: (error) => console.error('mcp request failed:', error?.message || error) },
+	);
+	const serve = toNodeHandler(handler, { onerror: (error) => console.error('mcp request failed:', error?.message || error) });
 	app.post('/mcp', bearer, express.json({ limit: '1mb' }), async (req, res) => {
-		const credentials = store.credentialsFor(req.auth?.extra?.grantId);
-		if (!credentials) {
+		if (!store.credentialsFor(req.auth?.extra?.grantId)) {
 			res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'This connection was removed. Connect Simply Noted again.' }, id: null });
 			return;
 		}
@@ -130,19 +140,7 @@ export function createApp({ publicUrl, store, apiBaseUrl, supportEmail = 'suppor
 			const methods = Array.isArray(body) ? body.map((m) => m?.method) : [body?.method];
 			console.warn(`mcp ${res.statusCode}: version=${req.headers['mcp-protocol-version'] ?? '-'} session=${req.headers['mcp-session-id'] ? 'yes' : 'no'} accept=${req.headers.accept ?? '-'} methods=${methods.join(',')} keys=${body && !Array.isArray(body) ? Object.keys(body).join(',') : '-'}`);
 		});
-		const server = buildServer(apiFor(credentials), { icons });
-		const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-		res.on('close', () => {
-			transport.close();
-			server.close();
-		});
-		try {
-			await server.connect(transport);
-			await transport.handleRequest(req, res, req.body);
-		} catch (error) {
-			console.error('mcp request failed:', error?.message || error);
-			if (!res.headersSent) res.status(500).json({ jsonrpc: '2.0', error: { code: -32603, message: 'Internal server error' }, id: null });
-		}
+		await serve(req, res, req.body);
 	});
 	// No server-initiated streams or sessions to open or end.
 	// A person who opens the connector address in a browser gets setup steps; MCP clients (which never ask for HTML) still get 405.

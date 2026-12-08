@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { Client as ModernClient, StreamableHTTPClientTransport as ModernTransport } from '@modelcontextprotocol/client';
 import { createApp } from '../hosted/app.js';
 import { createStore } from '../hosted/store.js';
 
@@ -110,6 +111,30 @@ await check('MCP client lists 22 tools and calls Simply Noted with the stored cr
 	assert.equal(JSON.parse(result.content[0].text).items[0].name, 'Atticus');
 	assert.deepEqual([seen.at(-1).key, seen.at(-1).user], [GOOD_KEY, 'u1']);
 	await mcpClient.close();
+});
+await check('the 2026-07-28 protocol works too: server/discover answers and a modern client lists and calls tools', async () => {
+	const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'test', version: '0' }, 'io.modelcontextprotocol/clientCapabilities': {} };
+	const res = await fetch(`${base}/mcp`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${tokens.access_token}`, 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'server/discover' },
+		body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'server/discover', params: { _meta: meta } }),
+	});
+	assert.equal(res.status, 200);
+	const { result } = await res.json();
+	assert.ok(result.supportedVersions.includes('2026-07-28'));
+	assert.equal(result._meta['io.modelcontextprotocol/serverInfo'].name, 'simplynoted');
+
+	const modern = new ModernClient({ name: 'test', version: '0' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+	await modern.connect(new ModernTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${tokens.access_token}` } } }));
+	assert.equal(modern.getNegotiatedProtocolVersion(), '2026-07-28');
+	const { tools } = await modern.listTools();
+	assert.equal(tools.length, 22);
+	const before = seen.length;
+	const called = await modern.callTool({ name: 'list_handwriting_styles', arguments: {} });
+	assert.equal(JSON.parse(called.content[0].text).items[0].name, 'Atticus');
+	assert.equal(seen.length, before + 1);
+	assert.deepEqual([seen.at(-1).key, seen.at(-1).user], [GOOD_KEY, 'u1']);
+	await modern.close();
 });
 await check('GET on the MCP endpoint is not allowed', async () => {
 	assert.equal((await fetch(`${base}/mcp`, { headers: { authorization: `Bearer ${tokens.access_token}` } })).status, 405);

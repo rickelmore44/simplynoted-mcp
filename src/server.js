@@ -5,9 +5,12 @@ import { tools } from './tools.js';
 
 export const VERSION = '0.1.4';
 
-/** `icons` (optional) is the MCP icon list shown by clients; the hosted connector passes its own logo URL. */
-export function buildServer(api = createClient(), { icons } = {}) {
-	const server = new McpServer(
+/**
+ * `icons` (optional) is the MCP icon list shown by clients; the hosted connector passes its own logo URL.
+ * `ServerClass` lets the hosted connector build the same server on the newer SDK generation, which also speaks the 2026-07-28 protocol.
+ */
+export function buildServer(api = createClient(), { icons, ServerClass = McpServer } = {}) {
+	const server = new ServerClass(
 		{ name: 'simplynoted', title: 'Simply Noted', version: VERSION, ...(icons ? { icons } : {}) },
 		{
 			instructions:
