@@ -1,5 +1,6 @@
 // The hosted Simply Noted connector: a remote MCP server (Streamable HTTP) behind OAuth 2.1 sign-in.
 import express from 'express';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { rateLimit } from 'express-rate-limit';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -8,7 +9,7 @@ import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middlew
 import { createClient } from '../src/api.js';
 import { buildServer } from '../src/server.js';
 import { createProvider, SCOPE } from './provider.js';
-import { connectPage, homePage, messagePage, privacyPage, setupPage } from './pages.js';
+import { adminPage, connectPage, homePage, messagePage, privacyPage, setupPage } from './pages.js';
 
 /**
  * @param {object} config
@@ -16,10 +17,11 @@ import { connectPage, homePage, messagePage, privacyPage, setupPage } from './pa
  * @param {object} config.store      From createStore()
  * @param {string} [config.apiBaseUrl]   Simply Noted API base URL (tests point this at a mock)
  * @param {string} [config.supportEmail]
+ * @param {string} [config.adminPassword]  Turns on the private /admin page (16+ characters); without it the page does not exist
  */
 const ICON = readFileSync(new URL('./icon.png', import.meta.url));
 
-export function createApp({ publicUrl, store, apiBaseUrl, supportEmail = 'support@simplynoted.com' }) {
+export function createApp({ publicUrl, store, apiBaseUrl, supportEmail = 'support@simplynoted.com', adminPassword }) {
 	const base = new URL(publicUrl);
 	const mcpUrl = new URL('/mcp', base);
 	const provider = createProvider({ store, resourceUrl: mcpUrl.href });
@@ -80,11 +82,13 @@ export function createApp({ publicUrl, store, apiBaseUrl, supportEmail = 'suppor
 				await apiFor({ apiKey, userId }).get('/handwriting_styles');
 			} catch (error) {
 				const rejected = error?.status === 401 || error?.status === 403;
+				store.recordEvent(rejected ? 'rejected' : 'unreachable', { userId, app: pending.clientName });
 				return retry(rejected ? 'Simply Noted did not accept that user ID and API key. Check both and try again.' : 'Simply Noted could not be reached to check your key. Try again in a minute.');
 			}
 
 			store.deletePending(pendingId);
 			const grantId = store.createGrant(pending.clientId, { apiKey, userId });
+			store.recordEvent('connected', { userId, app: pending.clientName });
 			const code = store.createCode(grantId, { clientId: pending.clientId, codeChallenge: pending.codeChallenge, redirectUri: pending.redirectUri, resource: pending.resource });
 			const target = new URL(pending.redirectUri);
 			target.searchParams.set('code', code);
@@ -92,6 +96,23 @@ export function createApp({ publicUrl, store, apiBaseUrl, supportEmail = 'suppor
 			res.redirect(302, target.href);
 		},
 	);
+
+	// Private admin page: who is connected and how recent sign-ins went. Never shows an API key.
+	if (adminPassword && adminPassword.length >= 16) {
+		const digest = (value) => createHash('sha256').update(String(value)).digest();
+		const expected = digest(adminPassword);
+		app.get('/admin', rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false }), (req, res) => {
+			res.setHeader('Cache-Control', 'no-store');
+			const [scheme, encoded] = String(req.headers.authorization ?? '').split(' ');
+			const given = scheme?.toLowerCase() === 'basic' ? Buffer.from(encoded ?? '', 'base64').toString('utf8') : '';
+			const password = given.slice(given.indexOf(':') + 1);
+			if (!given || !timingSafeEqual(digest(password), expected)) {
+				res.status(401).set('WWW-Authenticate', 'Basic realm="Simply Noted connector admin", charset="UTF-8"').type('html').send(messagePage('Sign in needed', 'Enter the admin password to see this page.'));
+				return;
+			}
+			res.type('html').send(adminPage({ connections: store.listConnections(), events: store.listEvents(50), counts: store.countEvents() }));
+		});
+	}
 
 	// The MCP endpoint. Stateless: every request builds a server bound to the caller's own Simply Noted credentials.
 	const bearer = requireBearerAuth({ verifier: provider, resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(mcpUrl) });
@@ -101,6 +122,7 @@ export function createApp({ publicUrl, store, apiBaseUrl, supportEmail = 'suppor
 			res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'This connection was removed. Connect Simply Noted again.' }, id: null });
 			return;
 		}
+		store.touchGrant(req.auth.extra.grantId);
 		// Rejected requests are logged with their shape only (never bodies or tokens), to diagnose client quirks.
 		res.on('finish', () => {
 			if (res.statusCode < 400) return;

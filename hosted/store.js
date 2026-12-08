@@ -19,7 +19,12 @@ export function createStore({ path = ':memory:', encryptionKey }) {
 		CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY, grant_id TEXT NOT NULL, data TEXT NOT NULL, expires_at INTEGER NOT NULL);
 		CREATE TABLE IF NOT EXISTS tokens (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, grant_id TEXT NOT NULL, client_id TEXT NOT NULL, data TEXT NOT NULL, expires_at INTEGER NOT NULL);
 		CREATE INDEX IF NOT EXISTS tokens_grant ON tokens (grant_id);
+		CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, user_id TEXT, app TEXT);
 	`);
+	// Added after launch: when each connection was last used and how often (for the admin page).
+	const grantColumns = db.prepare('PRAGMA table_info(grants)').all().map((column) => column.name);
+	if (!grantColumns.includes('last_used_at')) db.exec('ALTER TABLE grants ADD COLUMN last_used_at INTEGER');
+	if (!grantColumns.includes('calls')) db.exec('ALTER TABLE grants ADD COLUMN calls INTEGER NOT NULL DEFAULT 0');
 
 	const encrypt = (value) => {
 		const iv = randomBytes(12);
@@ -76,6 +81,31 @@ export function createStore({ path = ':memory:', encryptionKey }) {
 			return row ? decrypt(row.credentials) : undefined;
 		},
 		deleteGrant,
+		/** Note that a connection was just used. */
+		touchGrant(grantId) {
+			db.prepare('UPDATE grants SET last_used_at = ?, calls = calls + 1 WHERE id = ?').run(now(), grantId);
+		},
+
+		// ---- what the admin page shows. Never includes an API key.
+		/** One sign-in step: 'started', 'connected', 'rejected' (Simply Noted refused the key) or 'unreachable'. */
+		recordEvent(kind, { userId, app } = {}) {
+			db.prepare('INSERT INTO events (at, kind, user_id, app) VALUES (?, ?, ?, ?)').run(now(), kind, userId ? String(userId).slice(0, 64) : null, app ? String(app).slice(0, 80) : null);
+		},
+		listConnections() {
+			return db.prepare('SELECT g.id, g.credentials, g.created_at, g.last_used_at, g.calls, c.info FROM grants g LEFT JOIN clients c ON c.id = g.client_id ORDER BY g.created_at DESC').all().map((row) => {
+				let userId = '(unreadable)';
+				try { userId = decrypt(row.credentials).userId; } catch {}
+				let app = '';
+				try { app = JSON.parse(row.info ?? '{}').client_name ?? ''; } catch {}
+				return { userId, app, connectedAt: row.created_at, lastUsedAt: row.last_used_at, calls: row.calls };
+			});
+		},
+		listEvents(limit = 50) {
+			return db.prepare('SELECT at, kind, user_id, app FROM events ORDER BY id DESC LIMIT ?').all(limit).map((row) => ({ at: row.at, kind: row.kind, userId: row.user_id, app: row.app }));
+		},
+		countEvents(sinceSeconds = 30 * 24 * 60 * 60) {
+			return Object.fromEntries(db.prepare('SELECT kind, COUNT(*) AS n FROM events WHERE at > ? GROUP BY kind').all(now() - sinceSeconds).map((row) => [row.kind, row.n]));
+		},
 
 		// ---- authorization codes: single use, short lived
 		createCode(grantId, data, ttl = 300) {
@@ -115,6 +145,7 @@ export function createStore({ path = ':memory:', encryptionKey }) {
 			db.prepare('DELETE FROM pending WHERE expires_at <= ?').run(t);
 			db.prepare('DELETE FROM codes WHERE expires_at <= ?').run(t);
 			db.prepare('DELETE FROM tokens WHERE expires_at <= ?').run(t);
+			db.prepare('DELETE FROM events WHERE at <= ?').run(t - 90 * 24 * 60 * 60);
 			db.prepare('DELETE FROM grants WHERE created_at < ? AND id NOT IN (SELECT grant_id FROM tokens) AND id NOT IN (SELECT grant_id FROM codes)').run(t - 600);
 		},
 		close: () => db.close(),

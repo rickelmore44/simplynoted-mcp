@@ -29,7 +29,8 @@ await new Promise((resolve) => probe.close(resolve));
 const base = `http://localhost:${port}`;
 const dir = mkdtempSync(join(tmpdir(), 'sn-hosted-'));
 const store = createStore({ path: join(dir, 'test.db'), encryptionKey: randomBytes(32).toString('hex') });
-const web = createApp({ publicUrl: base, store, apiBaseUrl }).listen(port, '127.0.0.1');
+const ADMIN_PASSWORD = randomBytes(16).toString('hex');
+const web = createApp({ publicUrl: base, store, apiBaseUrl, adminPassword: ADMIN_PASSWORD }).listen(port, '127.0.0.1');
 
 let passed = 0;
 const check = async (label, fn) => { await fn(); passed += 1; console.log(`  ok  ${label}`); };
@@ -127,6 +128,29 @@ await check('refresh rotates the tokens; a refresh token is not an access token'
 	assert.equal((await refresh(tokens.refresh_token)).status, 400, 'old refresh token is spent');
 	tokens = next;
 	assert.equal((await mcp(tokens.access_token)).status, 200);
+});
+await check('the admin page needs the password, lists the connection and sign-in record, and never shows a key', async () => {
+	const admin = (password) => fetch(`${base}/admin`, { headers: password === undefined ? {} : { authorization: `Basic ${Buffer.from(`admin:${password}`).toString('base64')}` } });
+	const anonymous = await admin();
+	assert.equal(anonymous.status, 401);
+	assert.ok(anonymous.headers.get('www-authenticate')?.startsWith('Basic'));
+	assert.equal((await admin('wrong-password-000000')).status, 401);
+	const res = await admin(ADMIN_PASSWORD);
+	assert.equal(res.status, 200);
+	assert.equal(res.headers.get('cache-control'), 'no-store');
+	const html = await res.text();
+	assert.ok(html.includes('1 connected now'));
+	for (const text of ['Connected', 'Key or user ID refused by Simply Noted', 'Opened the sign-in page']) assert.ok(html.includes(text), text);
+	const [connection] = store.listConnections();
+	assert.ok(connection.calls >= 1 && connection.lastUsedAt > 0 && html.includes(`<td>${connection.userId}</td>`));
+	for (const secret of [GOOD_KEY, 'wrong-key', tokens.access_token]) assert.ok(!html.includes(secret));
+	// Without a password (or with a short one) the page does not exist.
+	for (const adminPassword of [undefined, 'short']) {
+		const server = createApp({ publicUrl: base, store, apiBaseUrl, adminPassword }).listen(0, '127.0.0.1');
+		await new Promise((resolve) => server.once('listening', resolve));
+		assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/admin`)).status, 404);
+		server.close();
+	}
 });
 await check('the key is encrypted at rest and tokens are stored hashed', async () => {
 	const bytes = Buffer.concat(readdirSync(dir).map((name) => readFileSync(join(dir, name)))).toString('latin1');

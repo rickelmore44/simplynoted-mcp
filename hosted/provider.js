@@ -32,6 +32,7 @@ export function createProvider({ store, resourceUrl }) {
 				codeChallenge: params.codeChallenge,
 				resource: params.resource?.href,
 			});
+			store.recordEvent('started', { app: client.client_name });
 			res.status(200).type('html').send(connectPage({ pendingId, clientName: client.client_name, redirectUri: params.redirectUri }));
 		},
 
